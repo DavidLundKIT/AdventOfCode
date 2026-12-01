@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace AdventCode2027.Models;
+﻿namespace AdventCode2027.Models;
 
 public class DustyShedInventory
 {
@@ -32,6 +28,21 @@ public class DustyShedInventory
         }
         int result = 1;
         foreach (var item in maxValues)
+        {
+            result *= item.Key;
+        }
+        return result;
+    }
+
+    public int GetMinProductOfTopN(int n)
+    {
+        var minValues = Dict.ToArray().OrderBy(x => x.Value).Take(n).ToArray();
+        if (minValues.Length == 0)
+        {
+            throw new InvalidOperationException("No values found in the inventory.");
+        }
+        int result = 1;
+        foreach (var item in minValues)
         {
             result *= item.Key;
         }

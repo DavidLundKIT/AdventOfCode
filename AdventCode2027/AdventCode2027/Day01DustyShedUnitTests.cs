@@ -12,26 +12,9 @@ public class Day01DustyShedUnitTests
         Assert.NotEmpty(lines);
         Assert.Equal(21, lines.Count);
 
-        Dictionary<int, int> dict = new Dictionary<int, int>();
-        foreach (var line in lines)
-        {
-            if (!dict.ContainsKey(line))
-            {
-                dict.Add(line, 1);
-            }
-            else
-            {
-                dict[line]++;
-            }
-        }
-        Assert.Equal(21, dict.Values.Sum());
-        var maxValues= dict.ToArray().OrderByDescending(x => x.Value).Take(3).ToArray();
-        Assert.NotEmpty(maxValues);
-        int result = 1;
-        foreach (var item in maxValues)
-        {
-            result *= item.Key;
-        }
+        var inventory = new DustyShedInventory(lines);
+        Assert.Equal(21, inventory.Dict.Values.Sum());
+        int result = inventory.GetMaxProductOfTopN(3);
         Assert.Equal(186276, result);
     }
 
@@ -43,26 +26,9 @@ public class Day01DustyShedUnitTests
         Assert.NotEmpty(lines);
         Assert.Equal(2012, lines.Count);
 
-        Dictionary<int, int> dict = new Dictionary<int, int>();
-        foreach (var line in lines)
-        {
-            if (!dict.ContainsKey(line))
-            {
-                dict.Add(line, 1);
-            }
-            else
-            {
-                dict[line]++;
-            }
-        }
-        Assert.Equal(2012, dict.Values.Sum());
-        var maxValues = dict.ToArray().OrderByDescending(x => x.Value).Take(3).ToArray();
-        Assert.NotEmpty(maxValues);
-        int result = 1;
-        foreach (var item in maxValues)
-        {
-            result *= item.Key;
-        }
+        var inventory = new DustyShedInventory(lines);
+        Assert.Equal(2012, inventory.Dict.Values.Sum());
+        int result = inventory.GetMaxProductOfTopN(3);
         Assert.Equal(112105312, result);
     }
 
@@ -74,29 +40,11 @@ public class Day01DustyShedUnitTests
         Assert.NotEmpty(lines);
         Assert.Equal(21, lines.Count);
 
-        Dictionary<int, int> dict = new Dictionary<int, int>();
-        foreach (var line in lines)
-        {
-            if (!dict.ContainsKey(line))
-            {
-                dict.Add(line, 1);
-            }
-            else
-            {
-                dict[line]++;
-            }
-        }
-        Assert.Equal(21, dict.Values.Sum());
-        var maxValues = dict.ToArray().OrderBy(x => x.Value).Take(3).ToArray();
-        Assert.NotEmpty(maxValues);
-        int result = 1;
-        foreach (var item in maxValues)
-        {
-            result *= item.Key;
-        }
+        var inventory = new DustyShedInventory(lines);
+        Assert.Equal(21, inventory.Dict.Values.Sum());
+        int result = inventory.GetMinProductOfTopN(3);
         Assert.Equal(193050, result);
     }
-
 
     [Fact]
     public async Task DustyShedPart2_OK()
@@ -106,26 +54,10 @@ public class Day01DustyShedUnitTests
         Assert.NotEmpty(lines);
         Assert.Equal(2012, lines.Count);
 
-        Dictionary<int, int> dict = new Dictionary<int, int>();
-        foreach (var line in lines)
-        {
-            if (!dict.ContainsKey(line))
-            {
-                dict.Add(line, 1);
-            }
-            else
-            {
-                dict[line]++;
-            }
-        }
-        Assert.Equal(2012, dict.Values.Sum());
-        var maxValues = dict.ToArray().OrderBy(x => x.Value).Take(3).ToArray();
-        Assert.NotEmpty(maxValues);
-        int result = 1;
-        foreach (var item in maxValues)
-        {
-            result *= item.Key;
-        }
+        var inventory = new DustyShedInventory(lines);
+        Assert.Equal(2012, inventory.Dict.Values.Sum());
+        int result = inventory.GetMinProductOfTopN(3);
         Assert.Equal(142554384, result);
     }
 }
+
