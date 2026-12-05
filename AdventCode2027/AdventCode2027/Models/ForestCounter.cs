@@ -3,8 +3,7 @@
 public class ForestCounter
 {
     public Dictionary<Tree, char> Forest { get; set; } = new Dictionary<Tree, char>();
-    public int MaxX { get; set; }
-    public int MaxY { get; set; }
+
     public ForestCounter(string[] lines)
     {
         Forest.Clear();
@@ -19,9 +18,6 @@ public class ForestCounter
                 }
             }
         }
-
-        MaxX = Forest.Keys.Max(p => p.x);
-        MaxY = Forest.Keys.Max(p => p.y);
     }
 
     public int SquareForestCount()
@@ -48,6 +44,70 @@ public class ForestCounter
         }
 
         return count;
+    }
+
+    public int AllSquaresForestCount()
+    {
+        HashSet<Tree> trees = new HashSet<Tree>(Forest.Keys);
+        var treeSquares = FindAllSquares(trees).ToList();
+        int count = treeSquares.Count;
+        return count;
+    }
+
+    public IEnumerable<Tree[]> FindAllSquares(HashSet<Tree> trees)
+    {
+        var treeArr = trees.ToArray();
+        var seen = new HashSet<string>();
+
+        for (int i = 0; i < treeArr.Length; i++)
+        {
+            for (int j = i + 1; j < treeArr.Length; j++)
+            {
+                var a = treeArr[i];
+                var b = treeArr[j];
+
+                int dx = b.x - a.x;
+                int dy = b.y - a.y;
+
+                if (dx == 0 && dy == 0)
+                    continue;
+
+                // First orientation
+                var c1 = new Tree(a.x - dy, a.y + dx);
+                var d1 = new Tree(b.x - dy, b.y + dx);
+
+                if (trees.Contains(c1) && trees.Contains(d1))
+                {
+                    var square = Canonical(a, b, c1, d1);
+                    if (seen.Add(square.Key))
+                        yield return square.Points;
+                }
+
+                // Second orientation
+                var c2 = new Tree(a.x + dy, a.y - dx);
+                var d2 = new Tree(b.x + dy, b.y - dx);
+
+                if (trees.Contains(c2) && trees.Contains(d2))
+                {
+                    var square = Canonical(a, b, c2, d2);
+                    if (seen.Add(square.Key))
+                        yield return square.Points;
+                }
+            }
+        }
+    }
+
+    private static (string Key, Tree[] Points) Canonical(params Tree[] points)
+    {
+        var ordered = points
+            .OrderBy(p => p.x)
+            .ThenBy(p => p.y)
+            .ToArray();
+
+        var key = string.Join(";",
+            ordered.Select(p => $"{p.x},{p.y}"));
+
+        return (key, ordered);
     }
 }
 
