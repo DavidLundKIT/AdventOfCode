@@ -1,4 +1,5 @@
 ﻿using AdventCode2027.Models;
+using System.Diagnostics;
 
 namespace AdventCode2027;
 
@@ -13,6 +14,8 @@ public class Day04PerilousPierUnitTests
         var pbc = new PierBarCodePrinter(lines);
         Assert.Equal(6, pbc.BarCodes.Count);
         Assert.Equal(lines.Length, pbc.BarCodes.Values.Sum());
+        var actual = pbc.TotalInstructionCount();
+        Assert.Equal(16, actual);
     }
 
     [Theory]
@@ -23,6 +26,7 @@ public class Day04PerilousPierUnitTests
     [InlineData("??bg?v??", "bvbg")]
     [InlineData("??b?????", "b")]
     [InlineData("???", "b")]
+    //[InlineData("rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r", "b")]
     public void BarCodesTest_PatternMatcher_OK(string input, string expected)
     {
         var lines = new string[] { input };
@@ -31,6 +35,17 @@ public class Day04PerilousPierUnitTests
         Assert.Equal(expected, actual);
     }
 
+    [Fact]
+    public void LookAtPatterns_OK()
+    {
+        var lines = new string[] { "input" };
+        var pbc = new PierBarCodePrinter(lines);
+        var choices = "rgb".ToCharArray().Distinct().ToArray();
+        foreach (string patttern in pbc.GeneratePatterns(choices, 7))
+        {
+            Debug.WriteLine($"Pattern: {patttern}");
+        }
+    }
     [Theory]
     [InlineData("rgbrgbrgbr", "rgb")]
     [InlineData("gbrgbrgbr", "gbr")]
@@ -39,6 +54,7 @@ public class Day04PerilousPierUnitTests
     [InlineData("??bg?v??", "bvbg")]
     [InlineData("??b?????", "b")]
     [InlineData("???", "b")]
+
     public void BarCodesTest_IsValidCodePattern_OK(string input, string pattern)
     {
         var lines = new string[] { input };
@@ -54,5 +70,7 @@ public class Day04PerilousPierUnitTests
         var pbc = new PierBarCodePrinter(lines);
         Assert.Equal(1965, pbc.BarCodes.Count);
         Assert.Equal(lines.Length, pbc.BarCodes.Values.Sum());
+        var actual = pbc.TotalInstructionCount();
+        Assert.Equal(8078, actual);
     }
 }

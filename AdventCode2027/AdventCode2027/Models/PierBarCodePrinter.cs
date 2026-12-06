@@ -21,27 +21,33 @@ public class PierBarCodePrinter
         }
     }
 
-    public string? FindRepeatingPattern(string s)
+    public int TotalInstructionCount()
     {
-        var choices = s.Split(new char[]{ '?' }, StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray() ?? new string[] { "r" };
-        var pattern = FindRepeatingPattern(s, choices);
-        return pattern;
+        int total = 0;
+        foreach (var kvp in BarCodes)
+        {
+            var pattern = FindRepeatingPattern(kvp.Key);
+            total += kvp.Value * pattern.Length;
+        }
+        return total;
     }
 
-    public string? FindRepeatingPattern(string s, string[] choices)
+    public string FindRepeatingPattern(string s)
     {
-        int maxLen = s.Length / 2;
-        string pattern = MakePattern(choices, maxLen);
-
-        for (int len = 1; len <= maxLen; len++)
+        var choices = s.ToCharArray().Distinct().Where(c => c != '?').ToArray();
+        if (choices.Length == 0)
         {
-
-            bool matches = IsValidBarCodePattern(s, pattern);
-            if (matches)
-                return pattern;
+            choices = new char[] { 'b' };
         }
-
-        return null;
+        var len = s.Length;
+        foreach (string pattern in GeneratePatterns(choices, len))
+        {
+            if (IsValidBarCodePattern(s, pattern))
+            {
+                return pattern;
+            }
+        }
+        return string.Empty;
     }
 
     public bool IsValidBarCodePattern(string s, string pattern)
@@ -59,13 +65,29 @@ public class PierBarCodePrinter
         return true;
     }
 
-    public string MakePattern(string[] choices, int maxLen)
+    public  IEnumerable<string> GeneratePatterns(char[] choices, int maxLength)
     {
-        var pattern = new char[maxLen];
-        for (int i = 0; i < maxLen; i++)
+        for (int length = 1; length <= maxLength; length++)
         {
-            pattern[i] = choices[i % choices.Length][0];
+            foreach (var pattern in GenerateLength(choices, length))
+                yield return pattern;
         }
-        return new string(pattern);
+    }
+
+    private  IEnumerable<string> GenerateLength(char[] choices, int length)
+    {
+        if (length == 0)
+        {
+            yield return "";
+            yield break;
+        }
+
+        foreach (var prefix in GenerateLength(choices, length - 1))
+        {
+            foreach (char c in choices)
+            {
+                yield return prefix + c;
+            }
+        }
     }
 }
