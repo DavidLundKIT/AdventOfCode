@@ -46,6 +46,7 @@ public class Day04PerilousPierUnitTests
             Debug.WriteLine($"Pattern: {patttern}");
         }
     }
+
     [Theory]
     [InlineData("rgbrgbrgbr", "rgb")]
     [InlineData("gbrgbrgbr", "gbr")]
@@ -62,6 +63,7 @@ public class Day04PerilousPierUnitTests
         var actual = pbc.IsValidBarCodePattern(input, pattern);
         Assert.True(actual);
     }
+
     [Fact]
     public void Day04_Part1_OK()
     {
