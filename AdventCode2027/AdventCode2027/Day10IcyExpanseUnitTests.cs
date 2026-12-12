@@ -1,7 +1,4 @@
 ﻿using AdventCode2027.Models;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace AdventCode2027;
 
