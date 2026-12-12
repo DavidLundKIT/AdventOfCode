@@ -26,68 +26,52 @@ public class PierBarCodePrinter
         int total = 0;
         foreach (var kvp in BarCodes)
         {
-            var pattern = FindRepeatingPattern(kvp.Key);
+            var pattern = FindShortestPattern(kvp.Key);
             total += kvp.Value * pattern.Length;
         }
         return total;
     }
 
-    public string FindRepeatingPattern(string s)
+    public string FindShortestPattern(string input)
     {
-        var choices = s.ToCharArray().Distinct().Where(c => c != '?').ToArray();
-        if (choices.Length == 0)
+        const string alphabet = "roygbv";
+
+        foreach (char c in input)
+            if (c != '?' && !alphabet.Contains(c))
+                throw new ArgumentException($"Invalid character: {c}");
+
+        for (int period = 1; period <= input.Length; period++)
         {
-            choices = new char[] { 'b' };
-        }
-        var len = s.Length;
-        foreach (string pattern in GeneratePatterns(choices, len))
-        {
-            if (IsValidBarCodePattern(s, pattern))
+            var pattern = new char[period];
+            var assigned = new bool[period];
+            bool matches = true;
+
+            for (int i = 0; i < input.Length; i++)
             {
-                return pattern;
+                char c = input[i];
+                if (c == '?') continue;
+
+                int slot = i % period;
+                if (!assigned[slot])
+                {
+                    pattern[slot] = c;
+                    assigned[slot] = true;
+                }
+                else if (pattern[slot] != c)
+                {
+                    matches = false;
+                    break;
+                }
             }
-        }
-        return string.Empty;
-    }
 
-    public bool IsValidBarCodePattern(string s, string pattern)
-    {
-        int len = pattern.Length;
+            if (!matches) continue;
 
-        for (int i = 0; i < s.Length; i++)
-        {
-            if (s[i] != '?' && s[i] != pattern[i % len])
-            {
-                return false;
-            }
+            for (int i = 0; i < period; i++)
+                if (!assigned[i]) pattern[i] = '?';
+
+            return new string(pattern);
         }
 
-        return true;
-    }
-
-    public  IEnumerable<string> GeneratePatterns(char[] choices, int maxLength)
-    {
-        for (int length = 1; length <= maxLength; length++)
-        {
-            foreach (var pattern in GenerateLength(choices, length))
-                yield return pattern;
-        }
-    }
-
-    private  IEnumerable<string> GenerateLength(char[] choices, int length)
-    {
-        if (length == 0)
-        {
-            yield return "";
-            yield break;
-        }
-
-        foreach (var prefix in GenerateLength(choices, length - 1))
-        {
-            foreach (char c in choices)
-            {
-                yield return prefix + c;
-            }
-        }
+        throw new InvalidOperationException("No matching period found.");
     }
 }
