@@ -13,13 +13,9 @@ public class Day11SprawlingWarehouseUnitTests
         var lc = new LogisticsCalculator(lines);
         Assert.Equal(12, lc.Program.Count);
         lc.DumpProgram("Day11testDump.cs");
-    }
 
-    [Fact]
-    public void RunTestCode_Part1_OK()
-    {
         long acc = 2026;
-        acc = Day11TestCode.Run(acc);
+        acc = lc.TestCodeRun(acc);
         Assert.Equal(3545, acc);
     }
 
@@ -34,7 +30,7 @@ public class Day11SprawlingWarehouseUnitTests
         lc.DumpProgram("Day11dataDump.cs");
 
         long acc = 2026;
-        acc = Day11Part1Code.Run(acc);
+        acc = lc.Part1CodeRun(acc);
         Assert.Equal(35083925, acc);
     }
 }
