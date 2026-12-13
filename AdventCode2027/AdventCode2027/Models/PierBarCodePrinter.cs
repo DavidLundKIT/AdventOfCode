@@ -84,7 +84,10 @@ public class PierBarCodePrinter
             for (int i = 0; i < period; i++)
                 if (!assigned[i]) pattern[i] = '?';
 
-            return new string(pattern);
+            //return new string(pattern);
+            var result = new string(pattern);
+            result = result.Replace("?", "b");
+            return result;
         }
 
         throw new InvalidOperationException("No matching period found.");
