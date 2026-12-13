@@ -72,6 +72,7 @@ public static class LocationSolver
     {
         public string Reference;
         public decimal Dx, Dy;
+
         public OffsetRule(string reference, decimal dx, decimal dy)
         {
             Reference = reference;
@@ -83,6 +84,7 @@ public static class LocationSolver
     private sealed class BetweenRule : Rule
     {
         public string First, Second;
+
         public BetweenRule(string first, string second)
         {
             First = first;
@@ -92,7 +94,7 @@ public static class LocationSolver
 
     public static Point Find(string[] lines, string target)
     {
-        var rules = new Dictionary<string, Rule>(StringComparer.Ordinal);
+        var rules = new Dictionary<string, List<Rule>>(StringComparer.Ordinal);
 
         foreach (string rawLine in lines)
         {
@@ -137,66 +139,152 @@ public static class LocationSolver
                 }
             }
 
-            if (rules.ContainsKey(name))
-                throw new FormatException("Duplicate location: " + name);
+            List<Rule> locationRules;
+            if (!rules.TryGetValue(name, out locationRules))
+            {
+                locationRules = new List<Rule>();
+                rules.Add(name, locationRules);
+            }
 
-            rules.Add(name, rule);
+            locationRules.Add(rule);
         }
 
-        var resolved = new Dictionary<string, Point>(StringComparer.Ordinal);
-        var visiting = new HashSet<string>(StringComparer.Ordinal);
-
-        Point Resolve(string name)
+        // Make sure every referenced location has at least one rule.
+        foreach (var entry in rules)
         {
-            Point known;
-            if (resolved.TryGetValue(name, out known))
-                return known;
-
-            Rule rule;
-            if (!rules.TryGetValue(name, out rule))
-                throw new KeyNotFoundException("No instruction defines location " + name);
-
-            if (!visiting.Add(name))
-                throw new InvalidOperationException("Circular location instructions involve " + name);
-
-            try
+            foreach (Rule rule in entry.Value)
             {
-                Point result;
-
-                if (rule is AtRule)
+                foreach (string reference in References(rule))
                 {
-                    var at = (AtRule)rule;
-                    result = new Point(at.X, at.Y);
+                    if (!rules.ContainsKey(reference))
+                        throw new KeyNotFoundException(
+                            entry.Key + " references undefined location " + reference);
                 }
-                else if (rule is OffsetRule)
-                {
-                    var offset = (OffsetRule)rule;
-                    Point origin = Resolve(offset.Reference);
-                    result = new Point(origin.X + offset.Dx, origin.Y + offset.Dy);
-                }
-                else
-                {
-                    var between = (BetweenRule)rule;
-                    Point a = Resolve(between.First);
-                    Point b = Resolve(between.Second);
-                    result = new Point((a.X + b.X) / 2m, (a.Y + b.Y) / 2m);
-                }
-
-                resolved[name] = result;
-                return result;
-            }
-            finally
-            {
-                visiting.Remove(name);
             }
         }
 
-        return Resolve(target);
+        var positions = new Dictionary<string, Point>(StringComparer.Ordinal);
+
+        // Repeatedly apply whichever rules have known inputs.
+        bool changed;
+        do
+        {
+            changed = false;
+
+            foreach (var entry in rules)
+            {
+                foreach (Rule rule in entry.Value)
+                {
+                    Point candidate;
+                    if (!TryEvaluate(rule, positions, out candidate))
+                        continue;
+
+                    Point existing;
+                    if (positions.TryGetValue(entry.Key, out existing))
+                    {
+                        if (existing.X != candidate.X || existing.Y != candidate.Y)
+                            throw new InvalidOperationException(
+                                "Conflicting rules for location " + entry.Key);
+                    }
+                    else
+                    {
+                        positions.Add(entry.Key, candidate);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        while (changed);
+
+        if (!rules.ContainsKey(target))
+            throw new KeyNotFoundException("No instruction defines location " + target);
+
+        Point result;
+        if (!positions.TryGetValue(target, out result))
+            throw new InvalidOperationException(
+                "Could not resolve " + target +
+                ". The rules may contain a cycle or lack an absolute coordinate.");
+
+        // Check every rule in the target's dependency chain.
+        var verified = new HashSet<string>(StringComparer.Ordinal);
+
+        void Verify(string name)
+        {
+            if (!verified.Add(name)) return;
+
+            foreach (Rule rule in rules[name])
+            {
+                Point ignored;
+                if (!TryEvaluate(rule, positions, out ignored))
+                    throw new InvalidOperationException(
+                        "Could not verify every rule for location " + name);
+
+                foreach (string reference in References(rule))
+                    Verify(reference);
+            }
+        }
+
+        Verify(target);
+        return result;
+    }
+
+    private static bool TryEvaluate(
+        Rule rule, Dictionary<string, Point> positions, out Point result)
+    {
+        if (rule is AtRule)
+        {
+            var at = (AtRule)rule;
+            result = new Point(at.X, at.Y);
+            return true;
+        }
+
+        if (rule is OffsetRule)
+        {
+            var offset = (OffsetRule)rule;
+            Point origin;
+
+            if (positions.TryGetValue(offset.Reference, out origin))
+            {
+                result = new Point(origin.X + offset.Dx, origin.Y + offset.Dy);
+                return true;
+            }
+        }
+        else if (rule is BetweenRule)
+        {
+            var between = (BetweenRule)rule;
+            Point first, second;
+
+            if (positions.TryGetValue(between.First, out first) &&
+                positions.TryGetValue(between.Second, out second))
+            {
+                result = new Point(
+                    (first.X + second.X) / 2m,
+                    (first.Y + second.Y) / 2m);
+                return true;
+            }
+        }
+
+        result = default(Point);
+        return false;
+    }
+
+    private static IEnumerable<string> References(Rule rule)
+    {
+        if (rule is OffsetRule)
+        {
+            yield return ((OffsetRule)rule).Reference;
+        }
+        else if (rule is BetweenRule)
+        {
+            var between = (BetweenRule)rule;
+            yield return between.First;
+            yield return between.Second;
+        }
     }
 
     private static decimal Number(Match match, string group)
     {
-        return decimal.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+        return decimal.Parse(
+            match.Groups[group].Value, CultureInfo.InvariantCulture);
     }
 }
-
