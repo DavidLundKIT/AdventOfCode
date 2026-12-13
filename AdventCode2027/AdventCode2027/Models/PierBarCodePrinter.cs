@@ -32,6 +32,21 @@ public class PierBarCodePrinter
         return total;
     }
 
+    /// <summary>
+    /// I had a brute force version first. See previous git versions. Worked for part 1
+    /// Part2 was taking along time just for the test data.
+    /// 
+    /// Prompted Codex with test data and test result:
+    /// In a c# program, I have a long string consisting of multiple instances of the 
+    /// letters "r", "o", "y", "g", "b", and "v". 
+    /// The string has has multiple occurrenecs of "?" which stands for any one of the other characters. 
+    /// I need to figure the shortest pattern that when repeated, will match the whole string. 
+    /// For example the long string {{{Test data added here}}} .
+    /// </summary>
+    /// <param name="input"></param>
+    /// <returns></returns>
+    /// <exception cref="ArgumentException"></exception>
+    /// <exception cref="InvalidOperationException"></exception>
     public string FindShortestPattern(string input)
     {
         const string alphabet = "roygbv";
