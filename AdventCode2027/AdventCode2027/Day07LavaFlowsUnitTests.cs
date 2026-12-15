@@ -12,7 +12,7 @@ public class Day07LavaFlowsUnitTests
         var lines = Utils.ReadLinesFromFile("Day07test.txt");
         Assert.Equal(8, lines.Length);
 
-        Point shovel = LocationSolver.Find(lines, "SHOVEL");
+        Point shovel = LocationSolverPart1.Find(lines, "SHOVEL");
         Console.WriteLine(shovel); // 10185,13797
         Assert.Equal(10185, shovel.X);
         Assert.Equal(13797, shovel.Y);
@@ -24,28 +24,22 @@ public class Day07LavaFlowsUnitTests
         var lines = Utils.ReadLinesFromFile("Day07data.txt");
         Assert.Equal(801, lines.Length);
 
-        Point shovel = LocationSolver.Find(lines, "SHOVEL");
+        Point shovel = LocationSolverPart1.Find(lines, "SHOVEL");
         Console.WriteLine(shovel);
         Assert.Equal(18360, shovel.X);
         Assert.Equal(14915, shovel.Y);
     }
-}
 
-public struct Point
-{
-    public decimal X { get; }
-    public decimal Y { get; }
-
-    public Point(decimal x, decimal y)
+    [Fact]
+    public void Day07_Part2_OK()
     {
-        X = x;
-        Y = y;
-    }
+        var lines = Utils.ReadLinesFromFile("Day07data.txt");
+        Assert.Equal(801, lines.Length);
 
-    public override string ToString()
-    {
-        return X.ToString(CultureInfo.InvariantCulture) + "," +
-               Y.ToString(CultureInfo.InvariantCulture);
+        Point shovel = LocationSolver.Find(lines, "X");
+        Console.WriteLine(shovel);
+        Assert.Equal(0, shovel.X);
+        Assert.Equal(0, shovel.Y);
     }
 }
 
@@ -97,11 +91,25 @@ public static class LocationSolver
         }
     }
 
+    private sealed class RuleEntry
+    {
+        public string Location;
+        public Rule Rule;
+
+        public RuleEntry(string location, Rule rule)
+        {
+            Location = location;
+            Rule = rule;
+        }
+    }
+
     public static Point Find(string[] lines, string target)
     {
-        var rules = new Dictionary<string, List<Rule>>(StringComparer.Ordinal);
+        var entries = new List<RuleEntry>();
+        var links = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
-        // Collect every rule for each location.
+        // Parse the rules and connect each location to the other locations
+        // mentioned in the same rule.
         foreach (string rawLine in lines)
         {
             string line = rawLine.Trim();
@@ -111,12 +119,14 @@ public static class LocationSolver
             Match match;
             string name;
             Rule rule;
+            string[] relatedLocations;
 
             match = AtPattern.Match(line);
             if (match.Success)
             {
                 name = match.Groups["name"].Value;
                 rule = new AtRule(Number(match, "x"), Number(match, "y"));
+                relatedLocations = new[] { name };
             }
             else
             {
@@ -124,10 +134,14 @@ public static class LocationSolver
                 if (match.Success)
                 {
                     name = match.Groups["name"].Value;
+                    string reference = match.Groups["reference"].Value;
+
                     rule = new OffsetRule(
-                        match.Groups["reference"].Value,
+                        reference,
                         Number(match, "dx"),
                         Number(match, "dy"));
+
+                    relatedLocations = new[] { name, reference };
                 }
                 else
                 {
@@ -135,9 +149,11 @@ public static class LocationSolver
                     if (match.Success)
                     {
                         name = match.Groups["name"].Value;
-                        rule = new BetweenRule(
-                            match.Groups["first"].Value,
-                            match.Groups["second"].Value);
+                        string first = match.Groups["first"].Value;
+                        string second = match.Groups["second"].Value;
+
+                        rule = new BetweenRule(first, second);
+                        relatedLocations = new[] { name, first, second };
                     }
                     else
                     {
@@ -147,143 +163,183 @@ public static class LocationSolver
                 }
             }
 
-            List<Rule> locationRules;
-            if (!rules.TryGetValue(name, out locationRules))
-            {
-                locationRules = new List<Rule>();
-                rules.Add(name, locationRules);
-            }
-
-            locationRules.Add(rule);
+            entries.Add(new RuleEntry(name, rule));
+            ConnectLocations(links, relatedLocations);
         }
 
-        if (!rules.ContainsKey(target))
+        if (!links.ContainsKey(target))
             throw new KeyNotFoundException(
-                "No instruction defines location " + target);
+                "Location " + target + " is not mentioned in the instructions.");
 
-        var resolved = new Dictionary<string, Point>(StringComparer.Ordinal);
-        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        // Keep only rules connected to the requested location.
+        var connected = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(target);
 
-        bool TryResolve(string name, out Point point)
+        while (pending.Count > 0)
         {
-            if (resolved.TryGetValue(name, out point))
-                return true;
+            string location = pending.Pop();
+            if (!connected.Add(location))
+                continue;
 
-            List<Rule> locationRules;
-            if (!rules.TryGetValue(name, out locationRules) ||
-                !visiting.Add(name))
+            HashSet<string> neighbors;
+            if (links.TryGetValue(location, out neighbors))
             {
-                point = default(Point);
-                return false;
-            }
-
-            try
-            {
-                bool found = false;
-                Point candidate = default(Point);
-
-                // Use any rule that can currently determine this location.
-                foreach (Rule rule in locationRules)
-                {
-                    Point value;
-                    if (!TryEvaluate(rule, out value))
-                        continue;
-
-                    if (!found)
-                    {
-                        candidate = value;
-                        found = true;
-                    }
-                    else if (candidate.X != value.X ||
-                             candidate.Y != value.Y)
-                    {
-                        throw new InvalidOperationException(
-                            "Conflicting rules for location " + name);
-                    }
-                }
-
-                if (!found)
-                {
-                    point = default(Point);
-                    return false;
-                }
-
-                // Cache the result, then retry rules that may have depended
-                // on this location during a circular reference.
-                resolved[name] = candidate;
-
-                foreach (Rule rule in locationRules)
-                {
-                    Point value;
-                    if (TryEvaluate(rule, out value) &&
-                        (candidate.X != value.X ||
-                         candidate.Y != value.Y))
-                    {
-                        throw new InvalidOperationException(
-                            "Conflicting rules for location " + name);
-                    }
-                }
-
-                point = candidate;
-                return true;
-            }
-            finally
-            {
-                visiting.Remove(name);
+                foreach (string neighbor in neighbors)
+                    pending.Push(neighbor);
             }
         }
 
-        bool TryEvaluate(Rule rule, out Point point)
+        var relevantRules = new List<RuleEntry>();
+        foreach (RuleEntry entry in entries)
         {
-            if (rule is AtRule)
-            {
-                var at = (AtRule)rule;
-                point = new Point(at.X, at.Y);
-                return true;
-            }
-
-            if (rule is OffsetRule)
-            {
-                var offset = (OffsetRule)rule;
-                Point origin;
-
-                if (TryResolve(offset.Reference, out origin))
-                {
-                    point = new Point(
-                        origin.X + offset.Dx,
-                        origin.Y + offset.Dy);
-                    return true;
-                }
-            }
-            else if (rule is BetweenRule)
-            {
-                var between = (BetweenRule)rule;
-                Point first, second;
-
-                if (TryResolve(between.First, out first) &&
-                    TryResolve(between.Second, out second))
-                {
-                    point = new Point(
-                        (first.X + second.X) / 2m,
-                        (first.Y + second.Y) / 2m);
-                    return true;
-                }
-            }
-
-            // A referenced location may be missing or unresolved.
-            point = default(Point);
-            return false;
+            if (connected.Contains(entry.Location))
+                relevantRules.Add(entry);
         }
+
+        var positions = new Dictionary<string, Point>(StringComparer.Ordinal);
+
+        bool changed;
+        do
+        {
+            changed = false;
+
+            foreach (RuleEntry entry in relevantRules)
+                ApplyRule(entry);
+        }
+        while (changed);
 
         Point result;
-        if (!TryResolve(target, out result))
+        if (!positions.TryGetValue(target, out result))
         {
             throw new InvalidOperationException(
-                "Could not resolve " + target +
+                "Could not infer " + target +
                 " from the available instructions.");
         }
 
         return result;
+
+        void ApplyRule(RuleEntry entry)
+        {
+            if (entry.Rule is AtRule)
+            {
+                var at = (AtRule)entry.Rule;
+                Assign(entry.Location, new Point(at.X, at.Y));
+                return;
+            }
+
+            if (entry.Rule is OffsetRule)
+            {
+                var offset = (OffsetRule)entry.Rule;
+                Point locationPoint;
+                Point referencePoint;
+
+                bool hasLocation =
+                    positions.TryGetValue(entry.Location, out locationPoint);
+                bool hasReference =
+                    positions.TryGetValue(offset.Reference, out referencePoint);
+
+                // Location = Reference + offset
+                if (hasReference)
+                {
+                    Assign(
+                        entry.Location,
+                        new Point(
+                            referencePoint.X + offset.Dx,
+                            referencePoint.Y + offset.Dy));
+                }
+
+                // Reference = Location - offset
+                if (hasLocation)
+                {
+                    Assign(
+                        offset.Reference,
+                        new Point(
+                            locationPoint.X - offset.Dx,
+                            locationPoint.Y - offset.Dy));
+                }
+
+                return;
+            }
+
+            var between = (BetweenRule)entry.Rule;
+            Point midpoint, firstPoint, secondPoint;
+
+            bool hasMidpoint =
+                positions.TryGetValue(entry.Location, out midpoint);
+            bool hasFirst =
+                positions.TryGetValue(between.First, out firstPoint);
+            bool hasSecond =
+                positions.TryGetValue(between.Second, out secondPoint);
+
+            // Midpoint = (First + Second) / 2
+            if (hasFirst && hasSecond)
+            {
+                Assign(
+                    entry.Location,
+                    new Point(
+                        (firstPoint.X + secondPoint.X) / 2m,
+                        (firstPoint.Y + secondPoint.Y) / 2m));
+            }
+
+            // Second = 2 * Midpoint - First
+            if (hasMidpoint && hasFirst)
+            {
+                Assign(
+                    between.Second,
+                    new Point(
+                        2m * midpoint.X - firstPoint.X,
+                        2m * midpoint.Y - firstPoint.Y));
+            }
+
+            // First = 2 * Midpoint - Second
+            if (hasMidpoint && hasSecond)
+            {
+                Assign(
+                    between.First,
+                    new Point(
+                        2m * midpoint.X - secondPoint.X,
+                        2m * midpoint.Y - secondPoint.Y));
+            }
+        }
+
+        void Assign(string location, Point candidate)
+        {
+            Point existing;
+            if (positions.TryGetValue(location, out existing))
+            {
+                if (existing.X != candidate.X || existing.Y != candidate.Y)
+                {
+                    throw new InvalidOperationException(
+                        "Conflicting rules for location " + location);
+                }
+            }
+            else
+            {
+                positions.Add(location, candidate);
+                changed = true;
+            }
+        }
+    }
+
+    private static void ConnectLocations(
+        Dictionary<string, HashSet<string>> links,
+        params string[] locations)
+    {
+        foreach (string location in locations)
+        {
+            if (!links.ContainsKey(location))
+                links.Add(location, new HashSet<string>(StringComparer.Ordinal));
+        }
+
+        for (int i = 0; i < locations.Length; i++)
+        {
+            for (int j = i + 1; j < locations.Length; j++)
+            {
+                links[locations[i]].Add(locations[j]);
+                links[locations[j]].Add(locations[i]);
+            }
+        }
     }
 
     private static decimal Number(Match match, string group)
@@ -300,7 +356,7 @@ public static class LocationSolver
 //    {
 //        string[] lines = File.ReadAllLines("instructions.txt");
 
-//        Point shovel = LocationSolver.Find(lines, "SHOVEL");
-//        Console.WriteLine(shovel);
+//        Point x = LocationSolver.Find(lines, "X");
+//        Console.WriteLine("X is at " + x);
 //    }
 //}
