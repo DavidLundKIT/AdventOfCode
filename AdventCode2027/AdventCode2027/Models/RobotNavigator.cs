@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace AdventCode2027.Models;
+﻿namespace AdventCode2027.Models;
 
 public class IcyExpanseMapper
 {
@@ -41,6 +37,19 @@ public class IcyExpanseMapper
         foreach(var map in Maps)
         {
             long temp = RobotNavigator.SumNearestEndDistances(map);
+            total *= temp;
+        }
+
+        return total;
+    }
+
+    public long TotalSimultaneousStepsProduct()
+    {
+        long total = 1;
+
+        foreach (var map in Maps)
+        {
+            var temp = RobotNavigator.FindMinimumSimultaneousSteps(map);
             total *= temp;
         }
 
@@ -186,4 +195,131 @@ public class RobotNavigator
 
         return totalDistance;
     }
+
+    /// <summary>
+    /// Finds the minimum number of shared instructions needed to place every '@' on an
+    /// 'S' at the same time. Each instruction moves all starts in that direction; a
+    /// start stays in place when the destination is a wall or outside the map.
+    /// </summary>
+    public static int FindMinimumSimultaneousSteps(IReadOnlyList<string> map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        if (map.Count == 0)
+        {
+            throw new ArgumentException("The map must contain at least one row.", nameof(map));
+        }
+
+        int rowCount = map.Count;
+        int columnCount = map[0]?.Length
+            ?? throw new ArgumentException("Map rows cannot be null.", nameof(map));
+
+        if (columnCount == 0)
+        {
+            throw new ArgumentException("Map rows cannot be empty.", nameof(map));
+        }
+
+        var startPositions = new List<int>();
+        bool hasEnd = false;
+
+        for (int row = 0; row < rowCount; row++)
+        {
+            string line = map[row]
+                ?? throw new ArgumentException("Map rows cannot be null.", nameof(map));
+
+            if (line.Length != columnCount)
+            {
+                throw new ArgumentException("All map rows must have the same length.", nameof(map));
+            }
+
+            for (int column = 0; column < columnCount; column++)
+            {
+                char cell = line[column];
+                if (cell is not ('#' or '.' or '@' or 'S'))
+                {
+                    throw new ArgumentException($"Unsupported map character '{cell}'.", nameof(map));
+                }
+
+                if (cell == '@')
+                {
+                    startPositions.Add(row * columnCount + column);
+                }
+                else if (cell == 'S')
+                {
+                    hasEnd = true;
+                }
+            }
+        }
+
+        if (startPositions.Count == 0)
+        {
+            return 0;
+        }
+
+        if (!hasEnd)
+        {
+            throw new InvalidOperationException("The map has starts but no end locations.");
+        }
+
+        // Sorting makes configurations independent of which start is considered first.
+        var initialPositions = startPositions.ToArray();
+        Array.Sort(initialPositions);
+        string initialKey = GetConfigurationKey(initialPositions);
+
+        // These offsets apply directions in R, D, L, U order.
+        int[] rowOffsets = [0, 1, 0, -1];
+        int[] columnOffsets = [1, 0, -1, 0];
+
+        var queue = new Queue<(int[] Positions, int Steps)>();
+        var visited = new HashSet<string> { initialKey };
+        queue.Enqueue((initialPositions, 0));
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+
+            for (int direction = 0; direction < rowOffsets.Length; direction++)
+            {
+                var nextPositions = new int[current.Positions.Length];
+
+                for (int i = 0; i < current.Positions.Length; i++)
+                {
+                    int row = current.Positions[i] / columnCount;
+                    int column = current.Positions[i] % columnCount;
+                    int nextRow = row + rowOffsets[direction];
+                    int nextColumn = column + columnOffsets[direction];
+
+                    if (nextRow >= 0 && nextRow < rowCount &&
+                        nextColumn >= 0 && nextColumn < columnCount &&
+                        map[nextRow][nextColumn] != '#')
+                    {
+                        nextPositions[i] = nextRow * columnCount + nextColumn;
+                    }
+                    else
+                    {
+                        nextPositions[i] = current.Positions[i];
+                    }
+                }
+
+                Array.Sort(nextPositions);
+                string nextKey = GetConfigurationKey(nextPositions);
+                if (!visited.Add(nextKey))
+                {
+                    continue;
+                }
+
+                if (nextPositions.All(position => map[position / columnCount][position % columnCount] == 'S'))
+                {
+                    return current.Steps + 1;
+                }
+
+                queue.Enqueue((nextPositions, current.Steps + 1));
+            }
+        }
+
+        throw new InvalidOperationException(
+            "No shared instruction sequence can place every start on an end location at the same time.");
+    }
+
+    private static string GetConfigurationKey(int[] positions) => string.Join(",", positions);
 }
