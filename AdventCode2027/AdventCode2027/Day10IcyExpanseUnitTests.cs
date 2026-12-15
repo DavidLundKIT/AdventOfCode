@@ -9,6 +9,13 @@ public class Day10IcyExpanseUnitTests
     {
         var lines = Utils.ReadLinesFromFile("Day10test.txt");
         Assert.Equal(25, lines.Length);
+
+        var mapper = new IcyExpanseMapper(lines);
+        Assert.Equal(3, mapper.Maps.Count);
+
+        var actual = mapper.TotalStepsProduct();
+
+        Assert.Equal(48384, actual);
     }
 
     [Fact]
@@ -16,5 +23,12 @@ public class Day10IcyExpanseUnitTests
     {
         var lines = Utils.ReadLinesFromFile("Day10data.txt");
         Assert.Equal(95, lines.Length);
+
+        var mapper = new IcyExpanseMapper(lines);
+        Assert.Equal(5, mapper.Maps.Count);
+
+        var actual = mapper.TotalStepsProduct();
+
+        Assert.Equal(53528903680, actual);
     }
 }
