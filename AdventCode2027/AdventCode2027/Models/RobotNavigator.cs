@@ -196,6 +196,31 @@ public class RobotNavigator
         return totalDistance;
     }
 
+    /*
+    Prompt for part 2 - Doesn't work for real data.
+    Now I need a method that will evaluate the minimum number of steps to move all '@' to 
+    the end loacations 'S' at the same time.
+    
+    Each down, up, left, or right step is done by each '@'. If a specific '@' cannot move 
+    it stands still. Note that an '@' that has reached an 'S' is still subject to instructions, 
+    so it might leave. Thus the solution is found when all of the '@' are in their 'S' at the same time.
+
+    The example for this map:
+
+    ###################
+    #@#...#@....#@....#
+    #.#.#.#.###.#.#####
+    #...#.#.#.#.#.#...#
+    #.#####.#.#.#.#.#.#
+    #....S#...#S#...#S#
+    ###################
+
+    The result is 21 step instructions: RRRRDLLLLDDDDRRUURRDD
+
+    Please place the new method in class RobotNavigator, preserving the previous mothod also.
+
+    */
+
     /// <summary>
     /// Finds the minimum number of shared instructions needed to place every '@' on an
     /// 'S' at the same time. Each instruction moves all starts in that direction; a
