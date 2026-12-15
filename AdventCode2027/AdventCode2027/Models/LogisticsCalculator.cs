@@ -1,11 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Globalization;
+using System.Numerics;
 
 namespace AdventCode2027.Models;
 
 public class LogisticsCalculator
 {
+    private readonly List<Instruction> _instructions = new();
+
     public List<string> Program { get; set; }
 
 
@@ -17,6 +20,8 @@ public class LogisticsCalculator
 
         foreach (var line in lines)
         {
+            _instructions.Add(ParseInstruction(line));
+
             var parts = line.Split(" if " , StringSplitOptions.RemoveEmptyEntries);
             string codeLine;
             if (parts.Length > 1)
@@ -26,6 +31,226 @@ public class LogisticsCalculator
             Program.Add(codeLine);
         }
     }
+
+    /// <summary>
+    /// Returns every input that produces <paramref name="output"/> when this
+    /// calculator's input program is run.
+    /// </summary>
+    public List<long> FindInputsForOutput(long output)
+    {
+        var matches = new List<long>();
+        foreach (var range in FindInputRangesForOutput(output))
+        {
+            for (var input = range.Min; ; input++)
+            {
+                matches.Add(input);
+                if (input == range.Max)
+                    break;
+            }
+        }
+
+        return matches;
+    }
+
+    /// <summary>
+    /// Counts all inputs in the Int64 range that produce <paramref name="output"/>.
+    /// </summary>
+    public BigInteger CountInputsForOutput(long output) =>
+        FindInputRangesForOutput(output)
+            .Aggregate(BigInteger.Zero, (count, range) => count + (BigInteger)range.Max - range.Min + 1);
+
+    private List<LongRange> FindInputRangesForOutput(long output)
+    {
+        var ranges = new List<LongRange> { new(output, output) };
+
+        for (var index = _instructions.Count - 1; index >= 0; index--)
+        {
+            var instruction = _instructions[index];
+            var previousRanges = new List<LongRange>();
+            foreach (var range in ranges)
+            {
+                if (instruction.Condition == ConditionKind.None)
+                {
+                    AddInverseRanges(previousRanges, range, instruction);
+                    continue;
+                }
+
+                BigInteger takenMin;
+                BigInteger takenMax;
+                BigInteger skippedMin;
+                BigInteger skippedMax;
+                if (instruction.Condition == ConditionKind.LessThan)
+                {
+                    takenMin = long.MinValue;
+                    takenMax = (BigInteger)instruction.Threshold - 1;
+                    skippedMin = instruction.Threshold;
+                    skippedMax = long.MaxValue;
+                }
+                else
+                {
+                    takenMin = (BigInteger)instruction.Threshold + 1;
+                    takenMax = long.MaxValue;
+                    skippedMin = long.MinValue;
+                    skippedMax = instruction.Threshold;
+                }
+
+                var takenRanges = new List<LongRange>();
+                AddInverseRanges(takenRanges, range, instruction);
+                foreach (var takenRange in takenRanges)
+                    AddClippedRange(previousRanges, takenRange, takenMin, takenMax);
+
+                AddClippedRange(previousRanges, range, skippedMin, skippedMax);
+            }
+
+            ranges = MergeAdjacentRanges(previousRanges);
+        }
+
+        return ranges;
+    }
+
+    private static void AddInverseRanges(List<LongRange> ranges, LongRange output, Instruction instruction)
+    {
+        BigInteger first;
+        BigInteger last;
+        if (instruction.Operation == OperationKind.Add)
+        {
+            first = (BigInteger)output.Min - instruction.Value;
+            last = (BigInteger)output.Max - instruction.Value;
+        }
+        else
+        {
+            first = (BigInteger)instruction.Value - output.Max;
+            last = (BigInteger)instruction.Value - output.Min;
+        }
+
+        var modulus = BigInteger.One << 64;
+        var min = new BigInteger(long.MinValue);
+        var max = new BigInteger(long.MaxValue);
+        AddWrappedIntersection(ranges, first, last, -modulus, min - 1, modulus);
+        AddWrappedIntersection(ranges, first, last, min, max, BigInteger.Zero);
+        AddWrappedIntersection(ranges, first, last, max + 1, modulus, -modulus);
+    }
+
+    private static void AddWrappedIntersection(
+        List<LongRange> ranges,
+        BigInteger first,
+        BigInteger last,
+        BigInteger bandMin,
+        BigInteger bandMax,
+        BigInteger wrapOffset)
+    {
+        var intersectionMin = BigInteger.Max(first, bandMin);
+        var intersectionMax = BigInteger.Min(last, bandMax);
+        if (intersectionMin <= intersectionMax)
+        {
+            ranges.Add(new LongRange(
+                (long)(intersectionMin + wrapOffset),
+                (long)(intersectionMax + wrapOffset)));
+        }
+    }
+
+    private static void AddClippedRange(
+        List<LongRange> ranges,
+        LongRange range,
+        BigInteger min,
+        BigInteger max)
+    {
+        var clippedMin = BigInteger.Max(range.Min, min);
+        var clippedMax = BigInteger.Min(range.Max, max);
+        if (clippedMin <= clippedMax)
+            ranges.Add(new LongRange((long)clippedMin, (long)clippedMax));
+    }
+
+    private static List<LongRange> MergeAdjacentRanges(List<LongRange> ranges)
+    {
+        ranges.Sort(static (left, right) => left.Min.CompareTo(right.Min));
+        var merged = new List<LongRange>(ranges.Count);
+
+        foreach (var range in ranges)
+        {
+            if (merged.Count > 0)
+            {
+                var previous = merged[^1];
+                if ((BigInteger)range.Min <= (BigInteger)previous.Max + 1)
+                {
+                    merged[^1] = previous with { Max = Math.Max(previous.Max, range.Max) };
+                    continue;
+                }
+            }
+
+            merged.Add(range);
+        }
+
+        return merged;
+    }
+
+    private static Instruction ParseInstruction(string line)
+    {
+        var parts = line.Split(" if ", 2, StringSplitOptions.TrimEntries);
+        var assignment = parts[0].Split(" = ", 2, StringSplitOptions.TrimEntries);
+        if (assignment.Length != 2 || assignment[0] != "acc")
+            throw new FormatException($"Invalid logistics instruction: {line}");
+
+        var expression = assignment[1];
+        OperationKind operation;
+        long value;
+
+        if (expression.StartsWith("acc + ", StringComparison.Ordinal))
+        {
+            operation = OperationKind.Add;
+            value = long.Parse(expression[6..], CultureInfo.InvariantCulture);
+        }
+        else if (expression.EndsWith(" - acc", StringComparison.Ordinal))
+        {
+            operation = OperationKind.ConstantMinusAccumulator;
+            value = long.Parse(expression[..^6], CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            throw new FormatException($"Invalid logistics operation: {line}");
+        }
+
+        if (parts.Length == 1)
+            return new Instruction(operation, value, ConditionKind.None, 0);
+
+        var condition = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (condition.Length != 3 || condition[0] != "acc")
+            throw new FormatException($"Invalid logistics condition: {line}");
+
+        var conditionKind = condition[1] switch
+        {
+            "<" => ConditionKind.LessThan,
+            ">" => ConditionKind.GreaterThan,
+            _ => throw new FormatException($"Invalid logistics condition: {line}")
+        };
+
+        return new Instruction(
+            operation,
+            value,
+            conditionKind,
+            long.Parse(condition[2], CultureInfo.InvariantCulture));
+    }
+
+    private enum OperationKind
+    {
+        Add,
+        ConstantMinusAccumulator
+    }
+
+    private enum ConditionKind
+    {
+        None,
+        LessThan,
+        GreaterThan
+    }
+
+    private readonly record struct Instruction(
+        OperationKind Operation,
+        long Value,
+        ConditionKind Condition,
+        long Threshold);
+
+    private readonly record struct LongRange(long Min, long Max);
 
     public void DumpProgram(string filename)
     {
@@ -232,5 +457,4 @@ public class LogisticsCalculator
         acc = acc + -244;
         return acc;
     }
-
 }
