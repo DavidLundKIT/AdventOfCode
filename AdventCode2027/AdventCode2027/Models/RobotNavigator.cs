@@ -1,4 +1,6 @@
-﻿namespace AdventCode2027.Models;
+﻿using System.Diagnostics;
+
+namespace AdventCode2027.Models;
 
 public class IcyExpanseMapper
 {
@@ -49,7 +51,9 @@ public class IcyExpanseMapper
 
         foreach (var map in Maps)
         {
+            Debug.WriteLine("Start map: {0}", DateTime.Now);
             var temp = RobotNavigator.FindMinimumSimultaneousSteps(map);
+            Debug.WriteLine("For this map, Steps: {0}", temp);
             total *= temp;
         }
 
